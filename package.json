@@ -1,0 +1,14 @@
+{
+  "name": "autoscale-demo",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "tailwindcss": "^3.4.0",
+    "postcss": "^8.4.0",
+    "autoprefixer": "^10.4.0"
+  },
+  "scripts": {
+    "build:css": "npx tailwindcss -i ./src/input.css -o ./static/dist/tailwind.css --minify",
+    "watch:css": "npx tailwindcss -i ./src/input.css -o ./static/dist/tailwind.css --watch"
+  }
+}

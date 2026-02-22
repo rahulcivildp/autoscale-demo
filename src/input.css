@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom styles */
+:root {
+  --brand: #ef4444;
+}
+
+/* Small helper for chart container fallback */
+#cpuChart {
+  background: transparent;
+}
