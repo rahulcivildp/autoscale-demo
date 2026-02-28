@@ -16,9 +16,10 @@ GCP_STATE = {
     "min_instances": 1,
     "max_instances": 5,
     "scaling_events": 0,
-    "status": "active"
+    "status": "active",
 }
 GCP_LOCK = threading.Lock()
+
 
 def cpu_stress(duration=10, target_load=0.8):
     end_time = time.time() + duration
@@ -34,214 +35,401 @@ def cpu_stress(duration=10, target_load=0.8):
         # Sleep for remaining interval
         time.sleep(interval * (1 - target_load))
 
+
 @app.route("/")
 def home():
     return """
-        <link rel="stylesheet" href="/static/dist/tailwind.css">
-        <div class="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100" style="margin: 0 auto; padding: 1rem 2rem;">
-            <div style="max-width: 1200px; margin: 0 auto;">
-                <header class="mb-4">
-                    <h1 class="text-2xl font-bold text-slate-800">Assignment 2 - Use AWS/GCP/Any Other Public Cloud Service to Create a VM to Leverage Auto Scaling and Security</h1>
-                    <p class="mt-2 text-slate-600">This demo simulates CPU load on a VM so you can test autoscaling and security configuration in a public cloud environment.</p>
-                    <div class="mt-3 flex items-center justify-between">
-                        <p class="text-sm text-slate-500">Name: <span class="font-medium text-slate-700">Tanmay Sarkar</span> &nbsp; | &nbsp; Roll: <span class="font-medium text-slate-700">g25ai1050</span></p>
-                        <div class="flex gap-6 items-center">
-                            <button id="stressBtn" onclick="startStress()" class="group relative px-8 py-3 font-bold text-white rounded-xl shadow-lg bg-gradient-to-br from-red-500 via-red-550 to-red-600 hover:from-red-600 hover:via-red-650 hover:to-red-700 hover:shadow-2xl transform hover:scale-110 hover:-translate-y-1 transition-all duration-300 ease-out overflow-hidden">
-                                <span class="absolute inset-0 bg-white opacity-0 group-hover:opacity-10 transition-opacity duration-300"></span>
-                                <span class="relative flex items-center gap-2">
-                                    <svg class="w-5 h-5 animate-pulse group-hover:animate-bounce" fill="currentColor" viewBox="0 0 20 20"><path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v1h8v-1zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.973 0 004 15v3H1v-3a3 3 0 013.75-2.906z"/></svg>
-                                    Spike CPU
-                                </span>
-                            </button>
-                            <div class="w-px h-8 bg-gradient-to-b from-transparent via-slate-300 to-transparent"></div>
-                            <button id="clearBtn" onclick="clearData()" class="group relative px-8 py-3 font-bold text-white rounded-xl shadow-lg bg-gradient-to-br from-blue-500 via-blue-550 to-blue-600 hover:from-blue-600 hover:via-blue-650 hover:to-blue-700 hover:shadow-2xl transform hover:scale-110 hover:-translate-y-1 transition-all duration-300 ease-out overflow-hidden">
-                                <span class="absolute inset-0 bg-white opacity-0 group-hover:opacity-10 transition-opacity duration-300"></span>
-                                <span class="relative flex items-center gap-2">
-                                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
-                                    Clear
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-                    <div id="status" class="mt-2 text-xs text-slate-600 font-medium h-4"></div>
-                </header>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GCP Autoscaling Visualizer</title>
 
-                <div class="flex flex-row gap-4">
-                    <div class="flex-1 bg-white rounded-lg shadow p-4">
-                        <h3 id="instanceName" class="text-sm text-slate-600 mb-2">Instance: Loading...</h3>
-                        <canvas id="cpuChart" width="600" height="300"></canvas>
-                    </div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
 
-                    <div class="w-80 space-y-3">
-                        <div class="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg shadow p-4 border-l-4 border-blue-500">
-                            <h3 class="text-sm font-bold text-blue-900">GCP Instance Template</h3>
-                            <p id="gcp-template" class="mt-2 text-lg font-semibold text-blue-700">—</p>
-                            <p class="mt-1 text-xs text-blue-600">Auto Scaling Group active</p>
-                        </div>
-                        <div class="bg-gradient-to-br from-green-50 to-green-100 rounded-lg shadow p-4 border-l-4 border-green-500">
-                            <h3 class="text-sm font-bold text-green-900">Running Instances</h3>
-                            <p id="gcp-instances" class="mt-2 text-lg font-semibold text-green-700">1</p>
-                            <p class="mt-1 text-xs text-green-600">Min: 1 | Max: 5</p>
-                        </div>
-                        <div class="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg shadow p-4 border-l-4 border-purple-500">
-                            <h3 class="text-sm font-bold text-purple-900">Scaling Events</h3>
-                            <p id="gcp-scaling" class="mt-2 text-lg font-semibold text-purple-700">0</p>
-                            <p class="mt-1 text-xs text-purple-600">Last: —</p>
-                        </div>
-                    </div>
-                </div>
+<style>
+body {
+  background: radial-gradient(circle at top, #1a1f2b, #0f1117);
+}
+.glass {
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255,255,255,0.12);
+}
+.glow {
+  box-shadow: 0 0 30px rgba(26,115,232,0.25);
+}
 
-                <div class="mt-6 space-y-4">
-                    <div class="bg-yellow-50 border-l-4 border-yellow-400 p-3 rounded text-sm text-yellow-800">
-                        <strong>GCP Integration:</strong> Configure your Auto Scaling Group in GCP Console. When CPU exceeds 70% for 2 mins, GCP will spin up new instances from this template.
-                    </div>
+@keyframes vmEnter {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
 
-                    <div class="text-sm text-slate-600">
-                        <strong>Instructions:</strong> Click "Spike CPU" to create a short CPU load across all cores (approx 10s). Monitor the chart to observe utilization.
-                    </div>
-                </div>
-            </div>
-        </div>
+.vm-enter {
+  animation: vmEnter 0.5s ease-out forwards;
+}
 
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-        <script>
-        const ctx = document.getElementById('cpuChart').getContext('2d');
-        const cpuData = {
-            labels: [],
-            datasets: [{
-                                label: 'CPU Usage (%)',
-                                data: [],
-                                borderColor: 'rgb(239 68 68)',
-                                backgroundColor: 'rgb(239 68 68)',
-                                tension: 0.2,
-                                pointRadius: 2,
-                                fill: false
-            }]
+.vm-starting {
+  box-shadow: 0 0 0 rgba(34,197,94,0.6);
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.4); }
+  70% { box-shadow: 0 0 0 14px rgba(34,197,94,0); }
+  100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+}
+</style>
+</head>
+
+<body class="text-slate-100 h-screen overflow-hidden">
+
+<div class="p-6 h-full flex flex-col gap-4">
+
+<!-- HEADER -->
+<header class="flex justify-between items-center">
+  <div>
+    <h1 class="text-2xl font-bold text-blue-400 tracking-wide">
+      Google Cloud • Compute Engine
+    </h1>
+    <p class="text-sm text-slate-400">
+      Autoscaling Visualization Dashboard
+    </p>
+  </div>
+
+  <div class="text-right text-lg text-white font-semibold">
+    <p>Tanmay Sarkar</p>
+    <p class="text-xs">G25AI1050</p>
+  </div>
+</header>
+
+<!-- MAIN GRID -->
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1">
+
+<!-- LEFT -->
+<div class="lg:col-span-3 flex flex-col gap-4">
+
+<!-- CPU -->
+<div class="glass rounded-2xl p-5 glow">
+  <div class="flex justify-between mb-3">
+    <h2 class="font-semibold tracking-wide">CPU Utilization</h2>
+    <span id="instanceName" class="text-sm text-slate-400">Instance: —</span>
+  </div>
+  <canvas id="cpuChart" height="120"></canvas>
+</div>
+
+<!-- VMs -->
+<div class="glass rounded-2xl p-5">
+  <h2 class="font-semibold mb-4">Virtual Machines</h2>
+  <div id="vmContainer" class="grid grid-cols-2 md:grid-cols-3 gap-4"></div>
+</div>
+
+</div>
+
+<!-- RIGHT -->
+<div class="flex flex-col gap-4">
+
+<div class="glass rounded-2xl p-5">
+  <p class="text-xs text-slate-400">Instance Template</p>
+  <p id="gcp-template" class="text-lg font-semibold">—</p>
+</div>
+
+<div class="glass rounded-2xl p-5">
+  <p class="text-xs text-slate-400">Running Instances</p>
+  <p id="gcp-instances" class="text-3xl font-bold text-blue-400">1</p>
+</div>
+
+<div class="glass rounded-2xl p-5">
+  <p class="text-xs text-slate-400">Scaling Events</p>
+  <p id="gcp-scaling" class="text-2xl font-semibold">0</p>
+  <p id="scaleText" class="text-sm mt-2 text-slate-400">Stable</p>
+</div>
+
+<button onclick="startStress()"
+class="mt-auto bg-gradient-to-r from-blue-600 to-cyan-500
+hover:scale-[1.02] transition-all duration-300
+text-white py-4 rounded-2xl font-bold shadow-xl">
+Trigger CPU Spike
+</button>
+
+</div>
+</div>
+</div>
+
+<script>
+let vmState = [];
+const ctx = document.getElementById('cpuChart').getContext('2d');
+
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'CPU Utilization',
+      data: [],
+      borderColor: '#1a73e8',
+      backgroundColor: 'rgba(26,115,232,0.2)',
+      fill: true,
+      tension: 0.35,
+      borderWidth: 2,
+      pointRadius: 0,
+      yAxisID: 'y'
+    },
+
+      // 🔴 Autoscaling Threshold
+      {
+        label: 'Scaling Threshold (60%)',
+        data: [],
+        borderColor: '#ef4444',
+        borderDash: [6, 6],
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: false,
+        yAxisID: 'y'
+      },
+
+      // 🟢 Instance Count
+      {
+        label: 'Running Instances',
+        data: [],
+        borderColor: '#22c55e',
+        backgroundColor: 'rgba(34,197,94,0.2)',
+        tension: 0.2,
+        borderWidth: 2,
+        pointRadius: 3,
+        yAxisID: 'y1'
+      }]
+  },
+  options: {
+    animation: false,
+    responsive: true,
+
+    plugins: {
+      legend: {
+        labels: {
+          color: '#cbd5f5',
+          font: { size: 12 }
+        }
+      },
+      tooltip: {
+        mode: 'index',
+        intersect: false
+      }
+    },
+
+    scales: {
+      y: {
+        position: 'left',
+        min: 0,
+        max: 100,
+        ticks: { color: '#94a3b8' },
+        title: {
+          display: true,
+          text: 'CPU Utilization (%)',
+          color: '#94a3b8'
+        }
+      },
+
+      y1: {
+        position: 'right',
+        min: 0,
+        max: 6,
+        grid: { drawOnChartArea: false },
+        ticks: {
+          stepSize: 1,
+          color: '#94a3b8'
+        },
+        title: {
+          display: true,
+          text: 'Instance Count',
+          color: '#94a3b8'
+        }
+      },
+
+      x: {
+        ticks: { color: '#94a3b8' }
+      }
+    }
+  }
+});
+
+const SCALE_THRESHOLD = 60;
+
+function updateCPU(){
+  Promise.all([
+    fetch('/cpu').then(r=>r.json()),
+    fetch('/gcp-status').then(r=>r.json())
+  ]).then(([cpuData, gcpData])=>{
+
+    const time = new Date().toLocaleTimeString();
+
+    chart.data.labels.push(time);
+
+    // CPU %
+    chart.data.datasets[0].data.push(cpuData.cpu);
+    chart.data.datasets[0].label = "CPU Utilization (" + cpuData.cpu + "%)";
+
+    // Threshold (flat line)
+    chart.data.datasets[1].data.push(SCALE_THRESHOLD);
+
+    // Instance Count
+    chart.data.datasets[2].data.push(gcpData.instance_count);
+    chart.data.datasets[2].label = "Running Instances (" + gcpData.instance_count + ")";
+
+    if(chart.data.labels.length > 25){
+      chart.data.labels.shift();
+      chart.data.datasets.forEach(d => d.data.shift());
+    }
+
+    chart.update();
+  });
+}
+
+function updateGCP(){
+    fetch('/gcp-status').then(r=>r.json()).then(d=>{
+    document.getElementById('gcp-template').innerText = d.template_name;
+    document.getElementById('gcp-instances').innerText = d.instance_count;
+    document.getElementById('gcp-scaling').innerText = d.scaling_events;
+    document.getElementById('scaleText').innerText =
+        d.scale_direction === 'scaling-out' ? 'Scaling Out…' : 'Stable';
+
+    renderVMs(d.instance_count);
+
+    const isScalingOut = d.scale_direction === 'scaling-out';
+
+        // spinner + text
+        if (isScalingOut) {
+            scaleSpinner.classList.remove('hidden');
+            scaleText.innerText = 'Scaling Out…';
+        } else {
+            scaleSpinner.classList.add('hidden');
+            scaleText.innerText = 'Stable';
+        }
+
+        // render VMs cleanly
+        renderVMs(d.instance_count, d.template_name);
+
+        // remember direction
+        lastScaleDirection = d.scale_direction;
+    });
+}
+
+
+
+function renderVMs(count, templateName = 'autoscale-template-prod') {
+  const box = document.getElementById('vmContainer');
+
+  /* 🔽 SCALE DOWN: remove extra VMs */
+  if (vmState.length > count) {
+    vmState = vmState.slice(0, count);
+  }
+
+  /* 🔼 SCALE UP: add STARTING VMs */
+  while (vmState.length < count) {
+    vmState.push({
+      name: null,
+      status: 'STARTING'
+    });
+
+    const vmIndex = vmState.length - 1;
+
+    /* simulate VM boot time */
+    setTimeout(() => {
+      if (vmState[vmIndex]) {
+        vmState[vmIndex] = {
+          name: `vm-${vmIndex + 1}`,
+          status: 'RUNNING'
         };
+        renderVMs(count, templateName);
+      }
+    }, 1500); // 1.5s boot delay
+  }
 
-        const chart = new Chart(ctx, {
-            type: 'line',
-            data: cpuData,
-            options: {
-                animation: false,
-                scales: {
-                    y: {
-                        min: 0,
-                        max: 100,
-                        ticks: {
-                            callback: function(value) { return value + '%'; }
-                        }
-                    }
-                },
-                plugins: {
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                let label = context.dataset.label || '';
-                                if (label) label += ': ';
-                                if (context.parsed && context.parsed.y !== null) {
-                                    label += context.parsed.y + '%';
-                                }
-                                return label;
-                            }
-                        }
-                    }
-                }
-            }
-        });
+  /* 🎨 RENDER */
+  box.innerHTML = '';
 
-        function updateCPU() {
-            fetch('/cpu')
-                .then(response => response.json())
-                .then(data => {
-                    const now = new Date().toLocaleTimeString();
-                    cpuData.labels.push(now);
-                    cpuData.datasets[0].data.push(data.cpu);
+  vmState.forEach((vm, index) => {
+    const isStarting = vm.status === 'STARTING';
 
-                    // update dataset label so legend shows current numeric value
-                    const cpuVal = Number(data.cpu).toFixed(1);
-                    cpuData.datasets[0].label = `CPU Usage (%) - ${cpuVal}%`;
+    box.innerHTML += `
+      <div class="glass rounded-xl p-4 transition-all
+                  ${isStarting ? 'vm-enter vm-starting animate-pulse' : ''}">
+        <p class="font-semibold text-sm">
+          ${vm.name ?? 'Initializing…'}
+        </p>
+        <p class="text-xs text-slate-400 mt-1">
+          Template: ${templateName}
+        </p>
+        <p class="text-xs mt-2 ${
+          isStarting ? 'text-yellow-400' : 'text-green-400'
+        }">
+          ${vm.status}
+        </p>
+      </div>
+    `;
+  });
+}
 
-                    // update status text briefly
-                    const statusEl = document.getElementById('status');
-                    if (statusEl) { statusEl.textContent = `Latest CPU: ${cpuVal}%`; }
+function startStress(){ fetch('/stress'); }
 
-                    if (cpuData.labels.length > 20) {
-                        cpuData.labels.shift();
-                        cpuData.datasets[0].data.shift();
-                    }
+function updateInstance(){
+  fetch('/instance').then(r=>r.json()).then(d=>{
 
-                    chart.update();
-                });
-        }
+    document.getElementById('instanceName').innerText =
+      'Instance: ' + d.instance;
 
-        function startStress() {
-            const btn = document.getElementById('stressBtn');
-            if (btn) { btn.disabled = true; btn.textContent = 'Spiking...'; }
-            fetch('/stress')
-                .then(r => r.json())
-                .then(resp => {
-                    const statusEl = document.getElementById('status');
-                    if (statusEl) statusEl.textContent = resp.status;
-                }).catch(err => {
-                    const statusEl = document.getElementById('status');
-                    if (statusEl) statusEl.textContent = 'Error starting stress';
-                }).finally(() => {
-                    setTimeout(() => {
-                        if (btn) { btn.disabled = false; btn.textContent = 'Spike CPU'; }
-                    }, 11000);
-                });
-        }
+    // Assign real instance name to first VM
+    if (vmState.length > 0) {
+      vmState[0].name = d.instance;
+      vmState[0].status = 'RUNNING';
+      document.getElementById('tpl-0').innerText =
+        d.template_name || 'Local Template';
+    }
 
-        function clearData() {
-            cpuData.labels = [];
-            cpuData.datasets[0].data = [];
-            chart.update();
-            const statusEl = document.getElementById('status');
-            if (statusEl) statusEl.textContent = 'Chart cleared';
-        }
+    // Any scaled instances inherit template name
+    for (let i = 1; i < vmState.length; i++) {
+      vmState[i].name = `${d.instance || 'local'}-${i + 1}`;
+      vmState[i].status = 'RUNNING';
+      const el = document.getElementById(`tpl-${i}`);
+      if (el) el.innerText = d.template_name || 'Local Template';
+    }
+  });
+}
 
-        function updateGCPDashboard() {
-            fetch('/gcp-status')
-                .then(r => r.json())
-                .then(data => {
-                    document.getElementById('gcp-template').textContent = data.template_name || 'demo-template-1';
-                    document.getElementById('gcp-instances').textContent = data.instance_count || '1';
-                    document.getElementById('gcp-scaling').textContent = data.scaling_events || '0';
-                }).catch(err => {
-                    console.log('GCP info unavailable (demo mode)');
-                });
-        }
+setInterval(updateCPU,1000);
+setInterval(updateGCP,3000);
+setInterval(updateInstance,2000);
+</script>
 
-        setInterval(updateCPU, 1000);
-        setInterval(updateGCPDashboard, 5000);
-        updateGCPDashboard();
-        
-        function updateInstance() {
-            fetch('/instance')
-                .then(r => r.json())
-                .then(data => {
-                    const el = document.getElementById('instanceName');
-                    if (el) el.innerText = 'Instance: ' + (data.instance || 'Local Machine');
-                }).catch(() => {
-                    const el = document.getElementById('instanceName');
-                    if (el) el.innerText = 'Instance: Local Machine';
-                });
-        }
+</body>
+</html>
+"""
 
-        setInterval(updateInstance, 2000);
-        updateInstance();
-    </script>
-    """
 
 @app.route("/cpu")
 def cpu():
     # short non-blocking sample so UI updates smoothly
     return jsonify({"cpu": psutil.cpu_percent(interval=0.1)})
 
+
+# @app.route("/gcp-status")
+# def gcp_status():
+#     return jsonify(get_gcp_status_data())
+
+
 @app.route("/gcp-status")
 def gcp_status():
-    return jsonify(get_gcp_status_data())
+    data = get_gcp_status_data()
+    data["scale_direction"] = get_scale_direction()
+    return jsonify(data)
 
 
 def get_instance_name():
@@ -249,7 +437,7 @@ def get_instance_name():
         response = requests.get(
             "http://metadata.google.internal/computeMetadata/v1/instance/name",
             headers={"Metadata-Flavor": "Google"},
-            timeout=1
+            timeout=1,
         )
         return response.text
     except Exception:
@@ -260,13 +448,15 @@ def get_instance_name():
 def instance():
     # Combine instance metadata with autoscaling status
     gcp = get_gcp_status_data()
-    return jsonify({
-        "instance": get_instance_name(),
-        "template_name": gcp.get("template_name"),
-        "instance_count": gcp.get("instance_count"),
-        "scaling_events": gcp.get("scaling_events"),
-        "status": gcp.get("status")
-    })
+    return jsonify(
+        {
+            "instance": get_instance_name(),
+            "template_name": gcp.get("template_name"),
+            "instance_count": gcp.get("instance_count"),
+            "scaling_events": gcp.get("scaling_events"),
+            "status": gcp.get("status"),
+        }
+    )
 
 
 def get_gcp_status_data():
@@ -289,9 +479,11 @@ def schedule_scale_down(delay=30):
         time.sleep(delay)
         with GCP_LOCK:
             GCP_STATE["instance_count"] = GCP_STATE["min_instances"]
+
     t = threading.Thread(target=_down)
     t.daemon = True
     t.start()
+
 
 @app.route("/stress")
 def stress():
@@ -310,15 +502,25 @@ def stress():
     # schedule a scale-down back to min after a grace period (demo)
     schedule_scale_down(delay=30)
 
-    return jsonify({
-        "status": f"CPU stressed to ~80% on {core_count} cores for 10 seconds",
-        "simulated_gcp": get_gcp_status_data()
-    })
+    return jsonify(
+        {
+            "status": f"CPU stressed to ~80% on {core_count} cores for 10 seconds",
+            "simulated_gcp": get_gcp_status_data(),
+        }
+    )
+
+
+def get_scale_direction():
+    with GCP_LOCK:
+        if GCP_STATE["instance_count"] > GCP_STATE["min_instances"]:
+            return "scaling-out"
+        return "stable"
 
 
 @app.route("/health")
 def health():
     return "OK", 200
 
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=80)
+    app.run(host="0.0.0.0", port=5000)

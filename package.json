@@ -3,12 +3,26 @@
   "version": "1.0.0",
   "private": true,
   "devDependencies": {
-    "tailwindcss": "^3.4.0",
-    "postcss": "^8.4.0",
-    "autoprefixer": "^10.4.0"
+    "autoprefixer": "^10.4.27",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.19"
   },
   "scripts": {
     "build:css": "npx tailwindcss -i ./src/input.css -o ./static/dist/tailwind.css --minify",
     "watch:css": "npx tailwindcss -i ./src/input.css -o ./static/dist/tailwind.css --watch"
-  }
+  },
+  "description": "",
+  "main": "tailwind.config.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rahulcivildp/autoscale-demo.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/rahulcivildp/autoscale-demo/issues"
+  },
+  "homepage": "https://github.com/rahulcivildp/autoscale-demo#readme"
 }
