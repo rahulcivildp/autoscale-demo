@@ -1,9 +1,13 @@
 services:
   autoscale:
-    image: rahulcivildp/autoscale:0.5
+    image: rahulcivildp/autoscale:0.14
     container_name: autoscale
+    volumes:
+      - /home/server/.config/gcloud:/root/.config/gcloud
+      - /home/server/app/migrate.sh:/app/migrate.sh
+      - /etc/nginx:/etc/nginx
     restart: always
     ports:
-      - "80:5000"
+      - "5000:5000"
     environment:
       SPRING_PROFILES_ACTIVE: dev

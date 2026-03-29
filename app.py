@@ -7,32 +7,28 @@ import psutil
 import os
 import requests
 
+from googleapiclient import discovery
+
 app = Flask(__name__)
 
-# Simple in-memory mock of GCP autoscaler state for demo/testing
-GCP_STATE = {
-    "template_name": "autoscale-template-prod",
-    "instance_count": 1,
-    "min_instances": 1,
-    "max_instances": 5,
-    "scaling_events": 0,
-    "status": "active",
-}
-GCP_LOCK = threading.Lock()
+# 🔹 CONFIG (CHANGE THIS)
+PROJECT = "neat-domain-486810-s1"
+ZONE = "asia-south1-c"
+INSTANCE_GROUP = "instance-group-1-t7nq"
+
+compute = discovery.build("compute", "v1")
 
 
-def cpu_stress(duration=10, target_load=0.8):
+def cpu_stress(duration=120, target_load=0.95):
     end_time = time.time() + duration
-    interval = 0.1  # 100ms control window
+    interval = 0.05
 
     while time.time() < end_time:
         start = time.time()
 
-        # Busy work for target_load % of interval
         while (time.time() - start) < interval * target_load:
-            math.sqrt(12345)
+            math.sqrt(123456)
 
-        # Sleep for remaining interval
         time.sleep(interval * (1 - target_load))
 
 
@@ -186,7 +182,7 @@ const chart = new Chart(ctx, {
 
       // 🔴 Autoscaling Threshold
       {
-        label: 'Scaling Threshold (60%)',
+        label: 'Scaling Threshold (75%)',
         data: [],
         borderColor: '#ef4444',
         borderDash: [6, 6],
@@ -261,7 +257,7 @@ const chart = new Chart(ctx, {
   }
 });
 
-const SCALE_THRESHOLD = 60;
+const SCALE_THRESHOLD = 75;
 
 function updateCPU(){
   Promise.all([
@@ -420,107 +416,88 @@ def cpu():
     return jsonify({"cpu": psutil.cpu_percent(interval=0.1)})
 
 
-# @app.route("/gcp-status")
-# def gcp_status():
-#     return jsonify(get_gcp_status_data())
-
 
 @app.route("/gcp-status")
 def gcp_status():
-    data = get_gcp_status_data()
-    data["scale_direction"] = get_scale_direction()
-    return jsonify(data)
+    count = get_instance_count()
+
+    return jsonify({
+        "template_name": INSTANCE_GROUP,
+        "instance_count": count,
+        "scaling_events": "real",
+        "status": "active",
+        "scale_direction": "scaling-out" if count > 1 else "stable"
+    })
 
 
-def get_instance_name():
+def get_instance_count():
     try:
-        response = requests.get(
-            "http://metadata.google.internal/computeMetadata/v1/instance/name",
-            headers={"Metadata-Flavor": "Google"},
-            timeout=1,
-        )
-        return response.text
-    except Exception:
-        return "Local Machine"
+        result = compute.instanceGroupManagers().get(
+            project=PROJECT,
+            zone=ZONE,
+            instanceGroupManager=INSTANCE_GROUP
+        ).execute()
+
+        return result.get("targetSize", 0)
+
+    except Exception as e:
+        print("GCP ERROR:", e)
+        return 0
 
 
 @app.route("/instance")
 def instance():
-    # Combine instance metadata with autoscaling status
-    gcp = get_gcp_status_data()
-    return jsonify(
-        {
-            "instance": get_instance_name(),
-            "template_name": gcp.get("template_name"),
-            "instance_count": gcp.get("instance_count"),
-            "scaling_events": gcp.get("scaling_events"),
-            "status": gcp.get("status"),
-        }
-    )
+    try:
+        name = requests.get(
+            "http://metadata.google.internal/computeMetadata/v1/instance/name",
+            headers={"Metadata-Flavor": "Google"},
+            timeout=1,
+        ).text
+    except:
+        name = "Local VM"
 
-
-def get_gcp_status_data():
-    # Return a snapshot of the mock GCP state (thread-safe)
-    with GCP_LOCK:
-        return dict(GCP_STATE)
-
-
-def simulate_scale_out():
-    # Simulate adding one instance (scale out) and increment scaling events
-    with GCP_LOCK:
-        if GCP_STATE["instance_count"] < GCP_STATE["max_instances"]:
-            GCP_STATE["instance_count"] += 1
-            GCP_STATE["scaling_events"] += 1
-
-
-def schedule_scale_down(delay=30):
-    # After `delay` seconds, scale back down to min_instances
-    def _down():
-        time.sleep(delay)
-        with GCP_LOCK:
-            GCP_STATE["instance_count"] = GCP_STATE["min_instances"]
-
-    t = threading.Thread(target=_down)
-    t.daemon = True
-    t.start()
-
+    return jsonify({
+        "instance": name
+    })
 
 @app.route("/stress")
 def stress():
     core_count = os.cpu_count()
 
-    # Use processes instead of threads so CPU-bound work uses multiple cores
     processes = []
+
+    # 🔥 Run on ALL cores with HIGH load for LONG duration
     for _ in range(core_count):
-        p = multiprocessing.Process(target=cpu_stress)
+        p = multiprocessing.Process(
+            target=cpu_stress,
+            args=(120, 0.95)   # 120 sec, 95% load
+        )
         p.daemon = True
         p.start()
         processes.append(p)
 
-    # Simulate a scaling event in the mock GCP state
-    simulate_scale_out()
-    # schedule a scale-down back to min after a grace period (demo)
-    schedule_scale_down(delay=30)
-
-    return jsonify(
-        {
-            "status": f"CPU stressed to ~80% on {core_count} cores for 10 seconds",
-            "simulated_gcp": get_gcp_status_data(),
-        }
-    )
-
-
-def get_scale_direction():
-    with GCP_LOCK:
-        if GCP_STATE["instance_count"] > GCP_STATE["min_instances"]:
-            return "scaling-out"
-        return "stable"
-
+    return jsonify({
+        "status": f"CPU stressed ~95% on {core_count} cores for 120 seconds"
+    })
 
 @app.route("/health")
 def health():
     return "OK", 200
 
+@app.route("/scale", methods=["POST"])
+def real_scale():
+    print("⚡ Scaling triggered")
+
+    # 🔥 REAL MIGRATION
+    os.system("bash /app/migrate.sh")
+
+    return "Scaling triggered"
+
+@app.route("/scale-down", methods=["POST"])
+def scale_down():
+    print("⬇ Scaling down")
+
+    return "Scaled down"
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)
